@@ -1,8 +1,10 @@
+#include <cstdint>
 #include <iostream>
 #include <cstring>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <unistd.h>
+#include "dns_message.hpp"
 
 int main() {
     // Flush after every std::cout / std::cerr
@@ -15,7 +17,7 @@ int main() {
     // You can use print statements as follows for debugging, they'll be visible when running tests.
     std::cout << "Logs from your program will appear here!" << std::endl;
 
-      // Uncomment this block to pass the first stage
+    // Uncomment this block to pass the first stage
     int udpSocket;
     struct sockaddr_in clientAddress;
 
@@ -59,10 +61,24 @@ int main() {
         std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
 
         // Create an empty response
-        char response[1] = { '\0' };
+        //char response[1] = { '\0' };
+
+        // create dns reply
+        dns_flags resp_flags;
+        resp_flags.qr = 1;
+        dns_message response;
+        response.id = htons(1234);
+        response.flags = resp_flags;
+        response.questions = htons(0);
+        response.answers = htons(0);
+        response.authority_rr = htons(0);
+        response.additional_rr = htons(0);
+
+        std::cout << "size of DNS packet: " << sizeof(response) << std::endl;
+        
 
         // Send response
-        if (sendto(udpSocket, response, sizeof(response), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), sizeof(clientAddress)) == -1) {
+        if (sendto(udpSocket, &response, sizeof(response), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), clientAddrLen) == -1) {
             perror("Failed to send response");
         }
     }
