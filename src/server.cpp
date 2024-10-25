@@ -68,11 +68,12 @@ int main() {
         resp_flags.qr = 1;
         dns_message response;
         response.id = htons(1234);
-        response.flags = resp_flags;
-        response.questions = htons(0);
-        response.answers = htons(0);
-        response.authority_rr = htons(0);
-        response.additional_rr = htons(0);
+        //response.flags = resp_flags;
+        response.flags = htons(0x8000);
+        response.questions = htons(12);
+        response.answers = htons(12);
+        response.authority_rr = htons(12);
+        response.additional_rr = htons(12);
 
         std::cout << "size of DNS packet: " << sizeof(response) << std::endl;
         

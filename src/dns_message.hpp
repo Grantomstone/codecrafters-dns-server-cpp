@@ -14,7 +14,8 @@ struct dns_flags {
 
 struct dns_message {
     uint16_t id;                // transaction id
-    dns_flags flags;            // flags
+    //dns_flags flags;            // flags
+    uint16_t flags;
     uint16_t questions;         // question count
     uint16_t answers;           // answer count
     uint16_t authority_rr;      // authority resource records
