@@ -4,7 +4,7 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <unistd.h>
-#include "dns_message.hpp"
+#include "dns_header.h"
 
 int main() {
     // Flush after every std::cout / std::cerr
@@ -64,12 +64,9 @@ int main() {
         //char response[1] = { '\0' };
 
         // create dns reply
-        dns_flags resp_flags;
-        resp_flags.qr = 1;
         dns_message response;
         response.id = htons(1234);
-        //response.flags = resp_flags;
-        response.flags = htons(0x8000);
+        response.flags = htons(QR_QUERY);
         response.questions = htons(12);
         response.answers = htons(12);
         response.authority_rr = htons(12);
