@@ -60,11 +60,8 @@ int main() {
         buffer[bytesRead] = '\0';
         std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
 
-        // Create an empty response
-        //char response[1] = { '\0' };
-
         // create dns reply
-        dns_message response;
+        dns_header response;
         response.id = htons(1234);
         response.flags = htons(QR_QUERY);
         response.questions = htons(12);
