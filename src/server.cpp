@@ -63,26 +63,25 @@ int main() {
 
         buffer[bytesRead] = '\0';
         std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
-
         dns_message msg;
-        msg.dns_header.id = 1234;
-        msg.dns_header.flags = QR_QUERY;
-        msg.dns_header.qdcount = 1;
-        msg.dns_header.ancount = 0;
-        msg.dns_header.nscount = 0;
-        msg.dns_header.arcount = 0;
+        msg.header.id = 1234;
+        msg.header.flags = QR_QUERY;
+        msg.header.qdcount = 1;
+        msg.header.ancount = 0;
+        msg.header.nscount = 0;
+        msg.header.arcount = 0;
 
         msg.encode_qname("codecrafters.io");
-        msg.dns_question.qtype = 1;
-        msg.dns_question.qclass = 1;
+        msg.question.qtype = 1;
+        msg.question.qclass = 1;
 
-        char * msg_ptr = msg.generate_dns_message();
+        std::array<uint8_t, 1024> buffer = msg.generate_dns_message();
 
         std::cout << "size of DNS packet: " << msg.get_size() << std::endl;
         
 
         // Send response
-        if (sendto(udpSocket, &msg_ptr, msg.get_size(), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), clientAddrLen) == -1) {
+        if (sendto(udpSocket, &buffer[0], msg.get_size(), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), clientAddrLen) == -1) {
             perror("Failed to send response");
         }
     }

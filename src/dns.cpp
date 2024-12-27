@@ -1,15 +1,19 @@
 #include "dns.h"
 
 void dns_message::encode_dns_header() {
-    dns_header.id = htons(dns_header.id);
-    dns_header.flags = htons(dns_header.flags);
-    dns_header.qdcount = htons(dns_header.qdcount);
-    dns_header.ancount = htons(dns_header.ancount);
-    dns_header.nscount = htons(dns_header.nscount);
-    dns_header.arcount = htons(dns_header.arcount);
+    header.id = htons(header.id);
+    header.flags = htons(header.flags);
+    header.qdcount = htons(header.qdcount);
+    header.ancount = htons(header.ancount);
+    header.nscount = htons(header.nscount);
+    header.arcount = htons(header.arcount);
 }
 
-void dns_message::encode_qname(std::string domain_name) {
+int8_t dns_message::encode_qname(std::string domain_name) {
+    if ((domain_name.size() > 253 && domain_name.back() != '.') || (domain_name.size() > 254 && domain_name.back() == '.')) {
+        // Domain name should be 253 characters or 254 with trailing '.' (RFC 1035 Section 2.3.4)
+        return -1;
+    }
     std::vector<std::string> words;
     std::vector<uint8_t> output;
 
@@ -36,31 +40,36 @@ void dns_message::encode_qname(std::string domain_name) {
         }
     }
     output.push_back(0);
-    dns_question.qname = output;
+    question.qname = output;
+    return 0;
 }
 
 void dns_message::encode_dns_question() {
-    dns_question.qtype = htons(dns_question.qtype);
-    dns_question.qclass = htons(dns_question.qclass);
+    question.qtype = htons(question.qtype);
+    question.qclass = htons(question.qclass);
 }
 
 size_t dns_message::get_size() {
     return msg_size;
 }
 
-char * dns_message::generate_dns_message() {
-    std::fill(message, message + 1024, 0);
-    encode_dns_header();
+std::array<uint8_t, 1024> dns_message::generate_dns_message() {
+    message.fill(0);
     size_t offset = 0;
-    std::memcpy(&message, &dns_header, sizeof(dns_header_t));
+    //encode header section
+    encode_dns_header();
+    std::memcpy(&message[0], &header, sizeof(dns_header_t));
     offset += sizeof(dns_header_t);
+
+    //encode question section
     encode_dns_question();
-    std::memcpy(&message+offset, dns_question.qname.data(), dns_question.qname.size());
-    offset += dns_question.qname.size();
-    std::memcpy(&message+offset, &dns_question.qtype, sizeof(uint16_t));
+    std::copy(question.qname.begin(), question.qname.end(), message.begin() + offset);
+    offset += question.qname.size();
+    std::memcpy(&message[0] + offset, &question.qtype, sizeof(uint16_t));
     offset += sizeof(uint16_t);
-    std::memcpy(&message+offset, &dns_question.qclass, sizeof(uint16_t));
+    std::memcpy(&message[0] + offset, &question.qclass, sizeof(uint16_t));
     offset += sizeof(uint16_t);
     msg_size = offset;
-    return message;
+    std::array<uint8_t, 1024> output = message;
+    return output;
 }

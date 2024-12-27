@@ -5,6 +5,9 @@
 #include <vector>
 #include <arpa/inet.h>
 #include <cstring>
+#include <iostream>
+#include <ios>
+#include <algorithm>
 
 //// DNS HEADER FLAGS
 const uint16_t QR_QUERY = 0x8000;   // query
@@ -16,7 +19,7 @@ const uint16_t RA = 0x0100;         // recursion available
 
 class dns_message {
     private:
-        char message[1024];
+        std::array<uint8_t, 1024> message;
         size_t msg_size;
 
         struct dns_header_t {
@@ -29,7 +32,7 @@ class dns_message {
         };
 
         struct dns_question_t {
-            std::vector<uint8_t> qname;     // domain name
+            std::vector<uint8_t> qname; // domain name
             uint16_t qtype;                 // query type
             uint16_t qclass;                // query class
         };
@@ -39,11 +42,11 @@ class dns_message {
 
     public:
         
-        dns_header_t dns_header;
-        dns_question_t dns_question;
+        dns_header_t header;
+        dns_question_t question;
 
-        void encode_qname(std::string domain_name); // take a string, and convert it to a std::vector of u8 to be encoded as per spec
-        char * generate_dns_message();      // WIP; will generate the final DNS message to send over the wire
+        int8_t encode_qname(std::string domain_name); // take a string, and convert it to a std::vector of u8 to be encoded as per spec
+        std::array<uint8_t, 1024>  generate_dns_message(); // WIP; will generate the final DNS message to send over the wire
         size_t get_size();                  // set 
 };
 
