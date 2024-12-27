@@ -4,7 +4,11 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <unistd.h>
-#include "dns_header.h"
+#include <vector>
+#include <array>
+#include "dns.h"
+
+
 
 int main() {
     // Flush after every std::cout / std::cerr
@@ -60,20 +64,25 @@ int main() {
         buffer[bytesRead] = '\0';
         std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
 
-        // create dns reply
-        dns_header response;
-        response.id = htons(1234);
-        response.flags = htons(QR_QUERY);
-        response.questions = htons(12);
-        response.answers = htons(12);
-        response.authority_rr = htons(12);
-        response.additional_rr = htons(12);
+        dns_message msg;
+        msg.dns_header.id = 1234;
+        msg.dns_header.flags = QR_QUERY;
+        msg.dns_header.qdcount = 1;
+        msg.dns_header.ancount = 0;
+        msg.dns_header.nscount = 0;
+        msg.dns_header.arcount = 0;
 
-        std::cout << "size of DNS packet: " << sizeof(response) << std::endl;
+        msg.encode_qname("codecrafters.io");
+        msg.dns_question.qtype = 1;
+        msg.dns_question.qclass = 1;
+
+        char * msg_ptr = msg.generate_dns_message();
+
+        std::cout << "size of DNS packet: " << msg.get_size() << std::endl;
         
 
         // Send response
-        if (sendto(udpSocket, &response, sizeof(response), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), clientAddrLen) == -1) {
+        if (sendto(udpSocket, &msg_ptr, msg.get_size(), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), clientAddrLen) == -1) {
             perror("Failed to send response");
         }
     }
