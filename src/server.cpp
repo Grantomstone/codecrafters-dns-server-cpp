@@ -6,9 +6,8 @@
 #include <unistd.h>
 #include <vector>
 #include <array>
+#include <ios>
 #include "dns.h"
-
-
 
 int main() {
     // Flush after every std::cout / std::cerr
@@ -67,15 +66,34 @@ int main() {
         msg.header.id = 1234;
         msg.header.flags = QR_QUERY;
         msg.header.qdcount = 1;
-        msg.header.ancount = 0;
+        msg.header.ancount = 1;
         msg.header.nscount = 0;
         msg.header.arcount = 0;
 
         msg.encode_qname("codecrafters.io");
-        msg.question.qtype = 1;
-        msg.question.qclass = 1;
+        msg.question.qtype = static_cast<uint16_t>(QTYPE::A);
+        msg.question.qclass = static_cast<uint16_t>(QCLASS::IN);
 
+        msg.encode_name("codecrafters.io");
+        msg.answer.type = static_cast<uint16_t>(TYPE::A);
+        msg.answer.Class = static_cast<uint16_t>(CLASS::IN);
+        msg.answer.ttl = 60;
+        IPv4_address addr = {8,8,8,8};
+        std::vector<uint8_t> addr_vec = IPv4_to_vector(addr);
+        msg.add_rdata(addr_vec);
         std::array<uint8_t, 1024> buffer = msg.generate_dns_message();
+        std::cout << "IPv4 address length: " << addr_vec.size() << "\n";
+        int a = 0;
+        for (const uint8_t chr: buffer) {
+            a++;
+            std::cout << std::hex << static_cast<unsigned int>(chr);
+            std::string spacer = (chr > 16) ? " " : "  ";
+            std::cout << spacer;
+            if(a % 16 == 0) {
+                std::cout << "\n";
+            }
+        }
+        std::cout << std::endl;
 
         std::cout << "size of DNS packet: " << msg.get_size() << std::endl;
         
