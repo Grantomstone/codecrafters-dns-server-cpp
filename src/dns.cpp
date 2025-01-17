@@ -1,5 +1,6 @@
 #include "dns.h"
 #include <cstdint>
+#include <netinet/in.h>
 
 // -- PRIVATE FUNCTIONS
 
@@ -57,6 +58,42 @@ std::vector<uint8_t> IPv4_to_vector(IPv4_address addr) {
 }
 
 // -- MEMBER FUNCTIONS
+
+uint16_t dns_message::get_header_id() {
+    return header.id;
+}
+enum OPCODE dns_message::get_header_opcode() {
+    const uint16_t opcode_mask = 0b0111100000000000;
+    uint16_t opcode = (header.flags & opcode_mask) >> 11;
+    OPCODE output = static_cast<OPCODE>(opcode);
+    return output;
+}
+enum RCODE dns_message::get_header_rcode() {
+    const uint16_t rcode_mask = 0b0000000000001111;
+    uint16_t rcode = (header.flags & rcode_mask);
+    RCODE output = static_cast<RCODE>(rcode);
+    return output;
+}
+bool dns_message::get_recursion_desired() {
+    uint16_t rd = header.flags & RD;
+    return rd != 0 ? true : false;
+}
+
+void dns_message::set_header_flags(QR qr, OPCODE opcode, bool aa, bool tc, bool rd, bool ra, RCODE rcode) {
+    uint16_t output = 0;
+    output = output | ((uint8_t)opcode << 11);
+    if (opcode == OPCODE::QUERY) {
+        output = output | (uint8_t)rcode;
+    } else {
+        output = output | (uint8_t)RCODE::NOT_IMPL;
+    }
+    if (qr == QR::RESPONSE) { output = output | 0x8000; }
+    if (aa) { output = output | AA; }
+    if (tc) { output = output | TC; }
+    if (rd) { output = output | RD; }
+    if (ra) { output = output | RA; }
+    header.flags = output;
+}
 
 void dns_message::encode_dns_header() {
     header.id = htons(header.id);
@@ -145,4 +182,14 @@ std::array<uint8_t, 1024> dns_message::generate_dns_message() {
     return output;
 }
 
-
+void dns_message::decode_dns_message(char * ptr, size_t size) {
+    std::vector<uint8_t> raw_bytes (ptr, ptr + size);
+    header.id = ((uint16_t)raw_bytes.at(0) << 8) | raw_bytes.at(1);
+    std::cout << "0x" << std::hex << int(raw_bytes[0]) << " + 0x" << std::hex << int(raw_bytes[1]) << " gives us " << header.id << "\n";
+    header.flags = ((uint16_t)raw_bytes.at(2) << 8) | raw_bytes.at(3);
+    std::cout << "FLAG: " << header.flags << "\n";
+    header.qdcount = ((uint16_t)raw_bytes.at(4) << 8) | raw_bytes.at(5);
+    header.ancount = ((uint16_t)raw_bytes.at(6) << 8) | raw_bytes.at(7);
+    header.nscount = ((uint16_t)raw_bytes.at(8) << 8) | raw_bytes.at(9);
+    header.arcount = ((uint16_t)raw_bytes.at(10) << 8) | raw_bytes.at(11);
+}

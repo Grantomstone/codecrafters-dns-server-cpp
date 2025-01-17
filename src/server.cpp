@@ -61,10 +61,32 @@ int main() {
         }
 
         buffer[bytesRead] = '\0';
-        std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
+        std::cout << "Received " << bytesRead << std::endl;
+
+        int a = 0;
+        for (int i = 0; i < bytesRead + 1; i++) {
+            a++;
+            std::cout << std::hex << static_cast<unsigned short int>(buffer[i]);
+            std::string spacer = (buffer[i] > 16) ? " " : "  ";
+            std::cout << spacer;
+            if(a % 16 == 0) {
+                std::cout << "\n";
+            }
+        }
+        std::cout << std::endl;
+
+        dns_message input;
+        input.decode_dns_message(&buffer[0], bytesRead);
+        OPCODE op = input.get_header_opcode();
+        RCODE rc = input.get_header_rcode();
+        bool rd = input.get_recursion_desired();
+        uint16_t id = input.get_header_id();
+
+        std::cout << "DNS message id: " << id << "\n";
+
         dns_message msg;
-        msg.header.id = 1234;
-        msg.header.flags = QR_QUERY;
+        msg.header.id = id;
+        msg.set_header_flags(QR::RESPONSE, op, false, false, rd, false, rc);
         msg.header.qdcount = 1;
         msg.header.ancount = 1;
         msg.header.nscount = 0;
@@ -82,18 +104,20 @@ int main() {
         std::vector<uint8_t> addr_vec = IPv4_to_vector(addr);
         msg.add_rdata(addr_vec);
         std::array<uint8_t, 1024> buffer = msg.generate_dns_message();
+        
         std::cout << "IPv4 address length: " << addr_vec.size() << "\n";
-        int a = 0;
-        for (const uint8_t chr: buffer) {
+        a = 0;
+        for (int i = 0; i < msg.get_size(); i++) {
             a++;
-            std::cout << std::hex << static_cast<unsigned int>(chr);
-            std::string spacer = (chr > 16) ? " " : "  ";
+            std::cout << std::hex << static_cast<unsigned int>(buffer[i]);
+            std::string spacer = (buffer[i] > 16) ? " " : "  ";
             std::cout << spacer;
             if(a % 16 == 0) {
                 std::cout << "\n";
             }
         }
         std::cout << std::endl;
+        
 
         std::cout << "size of DNS packet: " << msg.get_size() << std::endl;
         

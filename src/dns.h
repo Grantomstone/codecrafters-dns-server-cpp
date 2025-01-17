@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <array>
@@ -10,13 +11,10 @@
 #include <algorithm>
 
 //// DNS HEADER FLAGS
-const uint16_t QR_QUERY = 0x8000;   // query
-const uint16_t QR_REPLY = 0x0;      // reply
-const uint16_t AA = 0x0800;         // authoritative answer
-const uint16_t TR = 0x0400;         // truncated
-const uint16_t RD = 0x0200;         // recursion desired
-const uint16_t RA = 0x0100;         // recursion available
-
+const uint16_t AA = 0b0000010000000000;         // authoritative answer
+const uint16_t TC = 0b0000001000000000;         // truncated
+const uint16_t RD = 0b0000000100000000;         // recursion desired
+const uint16_t RA = 0b0000000010000000;          // recursion available
 // STRUCTS
 
 struct IPv4_address {
@@ -24,7 +22,9 @@ struct IPv4_address {
 };
 
 std::vector<uint8_t> IPv4_to_vector(IPv4_address addr);
+
 // ENUM 
+enum class QR : uint8_t {QUERY = 0, RESPONSE = 1};
 enum class OPCODE : uint8_t {QUERY = 0, IQUERY = 1, STATUS = 2};
 enum class RCODE : uint8_t {OK = 0, FMT_ERR = 1, SVR_FAIL = 2,NAME_ERR = 3, NOT_IMPL = 4, REFUSED = 5};
 
@@ -62,6 +62,7 @@ class dns_message {
             std::vector<uint8_t> rdata;
         };
 
+
         void encode_dns_header();           // set DNS header to network order
         void encode_dns_question();         // set DNS question's static types to network order
         void encode_dns_answer();           // set DNS answer's static types to network order
@@ -71,9 +72,16 @@ class dns_message {
         dns_question_t question;
         dns_answer_t answer;
 
+        enum OPCODE get_header_opcode();    // get OPCODE in header
+        enum RCODE get_header_rcode();      // get RCODE in header
+        bool get_recursion_desired();       // get the Recusrion desired value
+        uint16_t get_header_id();           // get ID of DNS packet
+        void set_header_flags(QR qr, OPCODE opcode, bool aa, bool tc, bool rd, bool ra, RCODE rcode);   // set header flags
+
         int8_t encode_qname(const std::string domain_name); // take a string, and convert it to a std::vector of u8 to be encoded as per spec
         int8_t encode_name(const std::string domain_name);  // take a string, and convert it to a std::vector of u8 to be encoded as per spec
         void add_rdata(const std::vector<uint8_t> rdata);   // take a string, and set the rdata field as well as the rdlength field 
         std::array<uint8_t, 1024>  generate_dns_message();  // WIP; will generate the final DNS message to send over the wire
         size_t get_size();                  // get the number of bytes of the current dns message
+        void decode_dns_message(char * ptr, size_t size); // will deserialize stream back into a DNS packet
 };
