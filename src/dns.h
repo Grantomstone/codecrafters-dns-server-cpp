@@ -66,6 +66,7 @@ class dns_message {
         void encode_dns_header();           // set DNS header to network order
         void encode_dns_question();         // set DNS question's static types to network order
         void encode_dns_answer();           // set DNS answer's static types to network order
+        std::vector<uint8_t> decode_domain(const std::vector<uint8_t> &vec, size_t index);
 
     public:
         dns_header_t header;

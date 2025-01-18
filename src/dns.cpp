@@ -141,6 +141,18 @@ void dns_message::encode_dns_answer() {
     answer.ttl = htonl(answer.ttl);
 }
 
+std::vector<uint8_t> dns_message::decode_domain(const std::vector<uint8_t> &vec, size_t index) {
+    size_t start = index;
+    uint8_t label_size = vec.at(index);
+    size_t end = start + label_size + 1;
+    while (label_size != 0) {
+        label_size = vec.at(end);
+        end = end + label_size + 1;
+    }
+    std::vector<uint8_t> output (vec.begin() + start, vec.begin() + end);
+    return output;
+}
+
 size_t dns_message::get_size() {
     return msg_size;
 }
@@ -192,4 +204,9 @@ void dns_message::decode_dns_message(char * ptr, size_t size) {
     header.ancount = ((uint16_t)raw_bytes.at(6) << 8) | raw_bytes.at(7);
     header.nscount = ((uint16_t)raw_bytes.at(8) << 8) | raw_bytes.at(9);
     header.arcount = ((uint16_t)raw_bytes.at(10) << 8) | raw_bytes.at(11);
+    question.qname = decode_domain(raw_bytes, 12);
+    size_t index = 11 + question.qname.size();
+    question.qtype = ((uint16_t)raw_bytes.at(index + 1) << 8) | raw_bytes.at(index + 1);
+    index += 2;
+    question.qclass = ((uint16_t)raw_bytes.at(index + 1) << 8) | raw_bytes.at(index + 1);
 }

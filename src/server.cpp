@@ -92,11 +92,12 @@ int main() {
         msg.header.nscount = 0;
         msg.header.arcount = 0;
 
-        msg.encode_qname("codecrafters.io");
+        //msg.encode_qname("codecrafters.io");
+        msg.question.qname = input.question.qname;
         msg.question.qtype = static_cast<uint16_t>(QTYPE::A);
         msg.question.qclass = static_cast<uint16_t>(QCLASS::IN);
 
-        msg.encode_name("codecrafters.io");
+        msg.answer.name = input.question.qname;
         msg.answer.type = static_cast<uint16_t>(TYPE::A);
         msg.answer.Class = static_cast<uint16_t>(CLASS::IN);
         msg.answer.ttl = 60;
