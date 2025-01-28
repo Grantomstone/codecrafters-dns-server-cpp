@@ -4,8 +4,6 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <unistd.h>
-#include <vector>
-#include <array>
 #include <ios>
 #include "dns.h"
 
@@ -63,68 +61,33 @@ int main() {
         buffer[bytesRead] = '\0';
         std::cout << "Received " << bytesRead << std::endl;
 
-        int a = 0;
-        for (int i = 0; i < bytesRead + 1; i++) {
-            a++;
-            std::cout << std::hex << static_cast<unsigned short int>(buffer[i]);
-            std::string spacer = (buffer[i] > 16) ? " " : "  ";
-            std::cout << spacer;
-            if(a % 16 == 0) {
-                std::cout << "\n";
-            }
-        }
-        std::cout << std::endl;
-
         dns_message input;
         input.decode_dns_message(&buffer[0], bytesRead);
-        OPCODE op = input.get_header_opcode();
-        RCODE rc = input.get_header_rcode();
-        bool rd = input.get_recursion_desired();
-        uint16_t id = input.get_header_id();
-
-        std::cout << "DNS message id: " << id << "\n";
+        dns_header head = input.get_header();
+        uint16_t id = head.get_header_id();
+        OPCODE opcode = head.get_header_opcode();
+        RCODE rcode = head.get_header_rcode();
+        bool rd = head.get_recursion_desired();
+        std::vector<dns_question> input_questions = input.get_questions();
+        std::vector<dns_answer> input_answers = input.get_answers();
 
         dns_message msg;
-        msg.header.id = id;
-        msg.set_header_flags(QR::RESPONSE, op, false, false, rd, false, rc);
-        msg.header.qdcount = 1;
-        msg.header.ancount = 1;
-        msg.header.nscount = 0;
-        msg.header.arcount = 0;
+        msg.set_header(dns_header(id,QR::RESPONSE, opcode, false, false, rd, false, rcode,0,0,0,0));
 
-        //msg.encode_qname("codecrafters.io");
-        msg.question.qname = input.question.qname;
-        msg.question.qtype = static_cast<uint16_t>(QTYPE::A);
-        msg.question.qclass = static_cast<uint16_t>(QCLASS::IN);
+        //msg.questions.push_back(dns_question(input.questions.front().get_qname(), QTYPE::A, QCLASS::IN));
 
-        msg.answer.name = input.question.qname;
-        msg.answer.type = static_cast<uint16_t>(TYPE::A);
-        msg.answer.Class = static_cast<uint16_t>(CLASS::IN);
-        msg.answer.ttl = 60;
         IPv4_address addr = {8,8,8,8};
         std::vector<uint8_t> addr_vec = IPv4_to_vector(addr);
-        msg.add_rdata(addr_vec);
-        std::array<uint8_t, 1024> buffer = msg.generate_dns_message();
-        
-        std::cout << "IPv4 address length: " << addr_vec.size() << "\n";
-        a = 0;
-        for (int i = 0; i < msg.get_size(); i++) {
-            a++;
-            std::cout << std::hex << static_cast<unsigned int>(buffer[i]);
-            std::string spacer = (buffer[i] > 16) ? " " : "  ";
-            std::cout << spacer;
-            if(a % 16 == 0) {
-                std::cout << "\n";
-            }
+        //msg.answers.push_back(dns_answer(input.questions.front().get_qname(),TYPE::A, CLASS::IN, 60, addr_vec.size(),addr_vec));
+        //msg.answers.push_back(dns_answer(input.questions.back().get_qname(),TYPE::A, CLASS::IN, 60, addr_vec.size(),addr_vec));
+        for (dns_question &ans : input_questions) {
+            msg.add_question(dns_question(ans.get_qname(), QTYPE::A, QCLASS::IN));
+            msg.add_answer(dns_answer(ans.get_qname(), TYPE::A, CLASS::IN, 60, addr_vec.size(), addr_vec));
         }
-        std::cout << std::endl;
-        
+        std::vector<uint8_t> buf = msg.generate_dns_vec();
 
-        std::cout << "size of DNS packet: " << msg.get_size() << std::endl;
-        
-
-        // Send response
-        if (sendto(udpSocket, &buffer[0], msg.get_size(), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), clientAddrLen) == -1) {
+        // Send response 
+        if (sendto(udpSocket, &buf[0], buf.size(), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), clientAddrLen) == -1) {
             perror("Failed to send response");
         }
     }
