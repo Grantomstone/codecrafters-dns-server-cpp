@@ -137,6 +137,7 @@ int main(int argc, char* argv[]) {
                 }
             }
         } else if (forwarding && qdcount > 1) {
+            std::cerr << "Multi-question handling: " << qdcount << " questions" << std::endl;
             for (size_t i = 0; i < input_questions.size(); i++) {
                 dns_message single_query;
                 single_query.set_header(dns_header(id, QR::QUERY, opcode, false, false, rd, false, RCODE::OK, 1, 0, 0, 0));
@@ -146,6 +147,7 @@ int main(int argc, char* argv[]) {
                 
                 ssize_t sent = sendto(upstreamSocket, query_vec.data(), query_vec.size(), 0,
                                        resolverAddr->ai_addr, resolverAddr->ai_addrlen);
+                std::cerr << "Sent query " << i << ": " << sent << " bytes" << std::endl;
                 if (sent == -1) {
                     continue;
                 }
@@ -155,12 +157,14 @@ int main(int argc, char* argv[]) {
                 socklen_t resolver_addrlen = sizeof(resolver_response_addr);
                 ssize_t resp_len = recvfrom(upstreamSocket, response_buf, sizeof(response_buf), 0,
                                              (struct sockaddr*)&resolver_response_addr, &resolver_addrlen);
+                std::cerr << "Received response " << i << ": " << resp_len << " bytes" << std::endl;
                 
                 if (resp_len > 0) {
                     dns_message upstream_response;
                     upstream_response.decode_dns_message(response_buf, resp_len);
                     
                     std::vector<dns_answer> answers = upstream_response.get_answers();
+                    std::cerr << "Answers for query " << i << ": " << answers.size() << std::endl;
                     for (const auto& ans : answers) {
                         response_msg.add_answer(ans);
                     }
