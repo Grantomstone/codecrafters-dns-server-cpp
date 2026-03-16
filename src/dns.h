@@ -17,7 +17,7 @@
 const uint16_t AA = 0b0000010000000000;         // authoritative answer
 const uint16_t TC = 0b0000001000000000;         // truncated
 const uint16_t RD = 0b0000000100000000;         // recursion desired
-const uint16_t RA = 0b0000000010000000;          // recursion available
+const uint16_t RA = 0b0000000010000000;         // recursion available
 // STRUCTS
 
 struct IPv4_address {
@@ -26,7 +26,7 @@ struct IPv4_address {
 
 std::vector<uint8_t> IPv4_to_vector(IPv4_address addr);
 
-// ENUM 
+// ENUM
 enum class QR : uint8_t {QUERY = 0, RESPONSE = 1};
 enum class OPCODE : uint8_t {QUERY = 0, IQUERY = 1, STATUS = 2};
 enum class RCODE : uint8_t {OK = 0, FMT_ERR = 1, SVR_FAIL = 2,NAME_ERR = 3, NOT_IMPL = 4, REFUSED = 5};
@@ -66,7 +66,7 @@ class dns_header {
         uint16_t get_header_arcount() const;
         void set_qdcount(uint16_t questions);           // set question number
         void set_ancount(uint16_t answers);             // set question number
-        
+
         std::string to_string();                        // generate a string for debugging purposes
 };
 
@@ -98,7 +98,7 @@ class dns_answer {
         std::vector<uint8_t> rdata;
 
         int8_t encode_name(const std::string domain_name);  // take a string, and convert it to a std::vector of u8 to be encoded as per spec
-        void add_rdata(const std::vector<uint8_t> data);    // take a string, and set the rdata field as well as the rdlength field 
+        void add_rdata(const std::vector<uint8_t> data);    // take a string, and set the rdata field as well as the rdlength field
     public:
         dns_answer(const std::vector<uint8_t> name, TYPE type, CLASS Class, uint32_t ttl, uint16_t rdlength, const std::vector<uint8_t> rdata);
         dns_answer();

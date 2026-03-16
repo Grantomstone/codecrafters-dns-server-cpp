@@ -5,9 +5,39 @@
 #include <netinet/in.h>
 #include <unistd.h>
 #include <ios>
+#include <netdb.h>
 #include "dns.h"
 
-int main() {
+int main(int argc, char* argv[]) {
+    std::string resolverIP = "";
+    std::string resolverPort = "";
+    bool forwarding = false;
+    if (argc == 3 && std::string(argv[1]) == "--resolver") {
+        forwarding = true;
+        std::string resolverAddress = std::string(argv[2]);
+        for (int i = 0; i < resolverAddress.length(); i++) {
+            if (resolverAddress[i] == ':') {
+                resolverIP = resolverAddress.substr(0,i);
+                resolverPort = resolverAddress.substr(i+1);
+            }
+        }
+    }
+
+    if (forwarding) {
+        const struct addrinfo hints = {
+            .ai_family = AF_INET,
+            .ai_socktype = SOCK_DGRAM,
+            .ai_protocol = 0
+        };
+        struct addrinfo *result;
+
+        int status = getaddrinfo(resolverIP.c_str(), resolverPort.c_str(), &hints, &result);
+        if (status != 0) {
+            std::cerr << "resolver address resolution failed: " << gai_strerror(status) << "..." << std::endl;
+            return 1;
+        }
+    }
+
     // Flush after every std::cout / std::cerr
     std::cout << std::unitbuf;
     std::cerr << std::unitbuf;
@@ -86,7 +116,7 @@ int main() {
         }
         std::vector<uint8_t> buf = msg.generate_dns_vec();
 
-        // Send response 
+        // Send response
         if (sendto(udpSocket, &buf[0], buf.size(), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), clientAddrLen) == -1) {
             perror("Failed to send response");
         }
