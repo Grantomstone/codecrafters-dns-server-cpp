@@ -160,6 +160,9 @@ int main(int argc, char* argv[]) {
                 std::cerr << "Received response " << i << ": " << resp_len << " bytes" << std::endl;
                 
                 if (resp_len > 0) {
+                    uint16_t rcode = ((uint16_t)(response_buf[3] & 0x0F));
+                    std::cerr << "RCODE: " << rcode << std::endl;
+                    
                     dns_message upstream_response;
                     upstream_response.decode_dns_message(response_buf, resp_len);
                     
