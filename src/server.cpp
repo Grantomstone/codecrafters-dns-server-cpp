@@ -76,6 +76,11 @@ int main(int argc, char* argv[]) {
             std::cerr << "Upstream socket creation failed: " << strerror(errno) << "..." << std::endl;
             return 1;
         }
+        
+        struct timeval timeout;
+        timeout.tv_sec = 2;
+        timeout.tv_usec = 0;
+        setsockopt(upstreamSocket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
     }
 
     int bytesRead;
@@ -117,9 +122,10 @@ int main(int argc, char* argv[]) {
             }
 
             char response_buf[512];
-            socklen_t resolver_addrlen = resolverAddr->ai_addrlen;
+            struct sockaddr_storage resolver_response_addr;
+            socklen_t resolver_addrlen = sizeof(resolver_response_addr);
             ssize_t resp_len = recvfrom(upstreamSocket, response_buf, sizeof(response_buf), 0,
-                                         resolverAddr->ai_addr, &resolver_addrlen);
+                                         (struct sockaddr*)&resolver_response_addr, &resolver_addrlen);
             
             if (resp_len > 0) {
                 dns_message upstream_response;
@@ -145,9 +151,10 @@ int main(int argc, char* argv[]) {
                 }
 
                 char response_buf[512];
-                socklen_t resolver_addrlen = resolverAddr->ai_addrlen;
+                struct sockaddr_storage resolver_response_addr;
+                socklen_t resolver_addrlen = sizeof(resolver_response_addr);
                 ssize_t resp_len = recvfrom(upstreamSocket, response_buf, sizeof(response_buf), 0,
-                                             resolverAddr->ai_addr, &resolver_addrlen);
+                                             (struct sockaddr*)&resolver_response_addr, &resolver_addrlen);
                 
                 if (resp_len > 0) {
                     dns_message upstream_response;
