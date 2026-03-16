@@ -104,8 +104,13 @@ int main(int argc, char* argv[]) {
         std::vector<dns_question> input_questions = input.get_questions();
         uint16_t qdcount = head.get_header_qdcount();
 
+        RCODE response_rcode = rcode;
+        if (opcode == OPCODE::IQUERY || opcode == OPCODE::STATUS) {
+            response_rcode = RCODE::NOT_IMPL;
+        }
+
         dns_message response_msg;
-        response_msg.set_header(dns_header(id, QR::RESPONSE, opcode, false, false, rd, true, rcode, 0, 0, 0, 0));
+        response_msg.set_header(dns_header(id, QR::RESPONSE, opcode, false, false, rd, true, response_rcode, 0, 0, 0, 0));
 
         for (const auto& q : input_questions) {
             response_msg.add_question(dns_question(q.get_qname(), QTYPE::A, QCLASS::IN));
