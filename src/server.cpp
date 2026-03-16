@@ -145,6 +145,12 @@ int main(int argc, char* argv[]) {
                 
                 std::vector<uint8_t> query_vec = single_query.generate_dns_vec();
                 
+                std::cerr << "Query hex: ";
+                for (size_t j = 0; j < query_vec.size() && j < 50; j++) {
+                    std::cerr << std::hex << (int)query_vec[j] << " ";
+                }
+                std::cerr << std::dec << std::endl;
+                
                 ssize_t sent = sendto(upstreamSocket, query_vec.data(), query_vec.size(), 0,
                                        resolverAddr->ai_addr, resolverAddr->ai_addrlen);
                 std::cerr << "Sent query " << i << ": " << sent << " bytes" << std::endl;
