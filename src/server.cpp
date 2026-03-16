@@ -105,7 +105,7 @@ int main(int argc, char* argv[]) {
         uint16_t qdcount = head.get_header_qdcount();
 
         RCODE response_rcode = rcode;
-        if (opcode == OPCODE::IQUERY || opcode == OPCODE::STATUS) {
+        if (opcode != OPCODE::QUERY) {
             response_rcode = RCODE::NOT_IMPL;
         }
 
