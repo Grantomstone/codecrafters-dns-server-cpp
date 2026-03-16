@@ -83,7 +83,7 @@ class dns_question {
         dns_question();
         //void set_question(const std::vector<uint8_t> qname, QTYPE qtype, QCLASS qclass);
         std::vector<uint8_t> encode_dns_question(); // set DNS question's static types to network order
-        std::vector<uint8_t> get_qname();           // get qname field
+        std::vector<uint8_t> get_qname() const;           // get qname field
 
         std::string to_string();                    // generate a string for debugging purposes
 };
@@ -101,6 +101,7 @@ class dns_answer {
         void add_rdata(const std::vector<uint8_t> data);    // take a string, and set the rdata field as well as the rdlength field
     public:
         dns_answer(const std::vector<uint8_t> name, TYPE type, CLASS Class, uint32_t ttl, uint16_t rdlength, const std::vector<uint8_t> rdata);
+        dns_answer(const std::vector<uint8_t> name, uint16_t type, uint16_t Class, uint32_t ttl, uint16_t rdlength, const std::vector<uint8_t> rdata);
         dns_answer();
         std::string to_string();
         //void set_answer(const std::vector<uint8_t> name, TYPE type, CLASS Class, uint32_t ttl, uint16_t rdlength, const std::vector<uint8_t> rdata);
@@ -121,6 +122,8 @@ class dns_message {
         void set_header(dns_header head);               // add header to dns_message
         void add_question(dns_question question);      // add question to dns message
         void add_answer(dns_answer answer);             // add answer to dns message
+        void set_answers(std::vector<dns_answer> answers); // set answers from parsed upstream response
+        void decode_answers(const std::vector<uint8_t> &raw_bytes, size_t &index, uint16_t count); // decode answer section
 
         std::vector<uint8_t> generate_dns_vec();
         void decode_dns_message(char * ptr, size_t size); // will deserialize stream back into a DNS packet

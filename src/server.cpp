@@ -6,12 +6,15 @@
 #include <unistd.h>
 #include <ios>
 #include <netdb.h>
+#include <vector>
 #include "dns.h"
 
 int main(int argc, char* argv[]) {
     std::string resolverIP = "";
     std::string resolverPort = "";
     bool forwarding = false;
+    struct addrinfo *resolverAddr = nullptr;
+    
     if (argc == 3 && std::string(argv[1]) == "--resolver") {
         forwarding = true;
         std::string resolverAddress = std::string(argv[2]);
@@ -29,26 +32,18 @@ int main(int argc, char* argv[]) {
             .ai_socktype = SOCK_DGRAM,
             .ai_protocol = 0
         };
-        struct addrinfo *result;
 
-        int status = getaddrinfo(resolverIP.c_str(), resolverPort.c_str(), &hints, &result);
+        int status = getaddrinfo(resolverIP.c_str(), resolverPort.c_str(), &hints, &resolverAddr);
         if (status != 0) {
             std::cerr << "resolver address resolution failed: " << gai_strerror(status) << "..." << std::endl;
             return 1;
         }
     }
 
-    // Flush after every std::cout / std::cerr
     std::cout << std::unitbuf;
     std::cerr << std::unitbuf;
-
-    // Disable output buffering
     setbuf(stdout, NULL);
 
-    // You can use print statements as follows for debugging, they'll be visible when running tests.
-    std::cout << "Logs from your program will appear here!" << std::endl;
-
-    // Uncomment this block to pass the first stage
     int udpSocket;
     struct sockaddr_in clientAddress;
 
@@ -58,8 +53,6 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // Since the tester restarts your program quite often, setting REUSE_PORT
-    // ensures that we don't run into 'Address already in use' errors
     int reuse = 1;
     if (setsockopt(udpSocket, SOL_SOCKET, SO_REUSEPORT, &reuse, sizeof(reuse)) < 0) {
         std::cerr << "SO_REUSEPORT failed: " << strerror(errno) << std::endl;
@@ -76,20 +69,25 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    int upstreamSocket = -1;
+    if (forwarding) {
+        upstreamSocket = socket(AF_INET, SOCK_DGRAM, 0);
+        if (upstreamSocket == -1) {
+            std::cerr << "Upstream socket creation failed: " << strerror(errno) << "..." << std::endl;
+            return 1;
+        }
+    }
+
     int bytesRead;
     char buffer[512];
     socklen_t clientAddrLen = sizeof(clientAddress);
 
     while (true) {
-        // Receive data
         bytesRead = recvfrom(udpSocket, buffer, sizeof(buffer), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), &clientAddrLen);
         if (bytesRead == -1) {
             perror("Error receiving data");
             break;
         }
-
-        buffer[bytesRead] = '\0';
-        std::cout << "Received " << bytesRead << std::endl;
 
         dns_message input;
         input.decode_dns_message(&buffer[0], bytesRead);
@@ -99,30 +97,80 @@ int main(int argc, char* argv[]) {
         RCODE rcode = head.get_header_rcode();
         bool rd = head.get_recursion_desired();
         std::vector<dns_question> input_questions = input.get_questions();
-        std::vector<dns_answer> input_answers = input.get_answers();
+        uint16_t qdcount = head.get_header_qdcount();
 
-        dns_message msg;
-        msg.set_header(dns_header(id,QR::RESPONSE, opcode, false, false, rd, false, rcode,0,0,0,0));
+        dns_message response_msg;
+        response_msg.set_header(dns_header(id, QR::RESPONSE, opcode, false, false, rd, true, rcode, 0, 0, 0, 0));
 
-        //msg.questions.push_back(dns_question(input.questions.front().get_qname(), QTYPE::A, QCLASS::IN));
-
-        IPv4_address addr = {8,8,8,8};
-        std::vector<uint8_t> addr_vec = IPv4_to_vector(addr);
-        //msg.answers.push_back(dns_answer(input.questions.front().get_qname(),TYPE::A, CLASS::IN, 60, addr_vec.size(),addr_vec));
-        //msg.answers.push_back(dns_answer(input.questions.back().get_qname(),TYPE::A, CLASS::IN, 60, addr_vec.size(),addr_vec));
-        for (dns_question &ans : input_questions) {
-            msg.add_question(dns_question(ans.get_qname(), QTYPE::A, QCLASS::IN));
-            msg.add_answer(dns_answer(ans.get_qname(), TYPE::A, CLASS::IN, 60, addr_vec.size(), addr_vec));
+        for (const auto& q : input_questions) {
+            response_msg.add_question(dns_question(q.get_qname(), QTYPE::A, QCLASS::IN));
         }
-        std::vector<uint8_t> buf = msg.generate_dns_vec();
 
-        // Send response
+        if (forwarding && qdcount == 1) {
+            std::vector<uint8_t> query_vec(buffer, buffer + bytesRead);
+            
+            ssize_t sent = sendto(upstreamSocket, query_vec.data(), query_vec.size(), 0, 
+                                  resolverAddr->ai_addr, resolverAddr->ai_addrlen);
+            if (sent == -1) {
+                perror("Failed to forward query");
+                continue;
+            }
+
+            char response_buf[512];
+            socklen_t resolver_addrlen = resolverAddr->ai_addrlen;
+            ssize_t resp_len = recvfrom(upstreamSocket, response_buf, sizeof(response_buf), 0,
+                                         resolverAddr->ai_addr, &resolver_addrlen);
+            
+            if (resp_len > 0) {
+                dns_message upstream_response;
+                upstream_response.decode_dns_message(response_buf, resp_len);
+                
+                std::vector<dns_answer> answers = upstream_response.get_answers();
+                for (const auto& ans : answers) {
+                    response_msg.add_answer(ans);
+                }
+            }
+        } else if (forwarding && qdcount > 1) {
+            for (size_t i = 0; i < input_questions.size(); i++) {
+                dns_message single_query;
+                single_query.set_header(dns_header(id, QR::QUERY, opcode, false, false, rd, false, RCODE::OK, 1, 0, 0, 0));
+                single_query.add_question(dns_question(input_questions[i].get_qname(), QTYPE::A, QCLASS::IN));
+                
+                std::vector<uint8_t> query_vec = single_query.generate_dns_vec();
+                
+                ssize_t sent = sendto(upstreamSocket, query_vec.data(), query_vec.size(), 0,
+                                       resolverAddr->ai_addr, resolverAddr->ai_addrlen);
+                if (sent == -1) {
+                    continue;
+                }
+
+                char response_buf[512];
+                socklen_t resolver_addrlen = resolverAddr->ai_addrlen;
+                ssize_t resp_len = recvfrom(upstreamSocket, response_buf, sizeof(response_buf), 0,
+                                             resolverAddr->ai_addr, &resolver_addrlen);
+                
+                if (resp_len > 0) {
+                    dns_message upstream_response;
+                    upstream_response.decode_dns_message(response_buf, resp_len);
+                    
+                    std::vector<dns_answer> answers = upstream_response.get_answers();
+                    for (const auto& ans : answers) {
+                        response_msg.add_answer(ans);
+                    }
+                }
+            }
+        }
+
+        std::vector<uint8_t> buf = response_msg.generate_dns_vec();
+
         if (sendto(udpSocket, &buf[0], buf.size(), 0, reinterpret_cast<struct sockaddr*>(&clientAddress), clientAddrLen) == -1) {
             perror("Failed to send response");
         }
     }
 
     close(udpSocket);
+    if (upstreamSocket != -1) close(upstreamSocket);
+    if (resolverAddr) freeaddrinfo(resolverAddr);
 
     return 0;
 }

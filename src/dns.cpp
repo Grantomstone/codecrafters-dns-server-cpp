@@ -256,10 +256,8 @@ uint16_t dns_header::get_header_arcount() const {
 void dns_header::set_header_flags(QR qr, OPCODE opcode, bool aa, bool tc, bool rd, bool ra, RCODE rcode) {
     uint16_t output = 0;
     output = output | ((uint8_t)opcode << 11);
-    if (opcode == OPCODE::QUERY) {
+    if (qr == QR::RESPONSE) {
         output = output | (uint8_t)rcode;
-    } else {
-        output = output | (uint8_t)RCODE::NOT_IMPL;
     }
     if (qr == QR::RESPONSE) { output = output | 0x8000; }
     if (aa) { output = output | AA; }
@@ -345,7 +343,7 @@ std::vector<uint8_t> dns_question::encode_dns_question() {
     return output;
 }
 
-std::vector<uint8_t> dns_question::get_qname() {
+std::vector<uint8_t> dns_question::get_qname() const {
     return qname;
 }
 
@@ -368,6 +366,15 @@ dns_answer::dns_answer(const std::vector<uint8_t> name, enum TYPE type, enum CLA
     this->name = name;
     this->type = static_cast<uint16_t>(type);
     this->Class = static_cast<uint16_t>(Class);
+    this->ttl = ttl;
+    this->rdlength = rdlength;
+    this->rdata = rdata;
+}
+
+dns_answer::dns_answer(const std::vector<uint8_t> name, uint16_t type, uint16_t Class, uint32_t ttl, uint16_t rdlength, const std::vector<uint8_t> rdata) {
+    this->name = name;
+    this->type = type;
+    this->Class = Class;
     this->ttl = ttl;
     this->rdlength = rdlength;
     this->rdata = rdata;
@@ -455,6 +462,37 @@ void dns_message::add_answer(dns_answer answer) {
     header.set_ancount(header.get_header_ancount() + 1);
 }
 
+void dns_message::set_answers(std::vector<dns_answer> new_answers) {
+    answers = new_answers;
+    header.set_ancount(answers.size());
+}
+
+void dns_message::decode_answers(const std::vector<uint8_t> &raw_bytes, size_t &index, uint16_t count) {
+    for (uint16_t i = 0; i < count; i++) {
+        auto [name, name_offset] = decode_domain(raw_bytes, index);
+        index += name_offset;
+        
+        uint16_t type = ((uint16_t)raw_bytes.at(index) << 8) | raw_bytes.at(index + 1);
+        index += 2;
+        uint16_t qclass = ((uint16_t)raw_bytes.at(index) << 8) | raw_bytes.at(index + 1);
+        index += 2;
+        uint32_t ttl = ((uint32_t)raw_bytes.at(index) << 24) | 
+                       ((uint32_t)raw_bytes.at(index + 1) << 16) |
+                       ((uint32_t)raw_bytes.at(index + 2) << 8) |
+                       ((uint32_t)raw_bytes.at(index + 3));
+        index += 4;
+        uint16_t rdlength = ((uint16_t)raw_bytes.at(index) << 8) | raw_bytes.at(index + 1);
+        index += 2;
+        
+        std::vector<uint8_t> rdata(raw_bytes.begin() + index, raw_bytes.begin() + index + rdlength);
+        index += rdlength;
+        
+        dns_answer answer(name, type, qclass, ttl, rdlength, rdata);
+        answers.push_back(answer);
+    }
+    header.set_ancount(answers.size());
+}
+
 std::tuple<std::vector<uint8_t>, size_t> dns_message::decode_domain(const std::vector<uint8_t> &vec, size_t index) {
     size_t ptr = index;
     size_t out_offset = 0;
@@ -479,7 +517,7 @@ std::tuple<std::vector<uint8_t>, size_t> dns_message::decode_domain(const std::v
         label_size = vec.at(ptr);
         while (label_size >= 0xC0) {
             offset_reached = true;
-            out_offset +=2;
+            out_offset += 2;
             uint16_t raw_pointer = ((uint16_t) label_size << 8) | vec.at(ptr + 1);
             offset = raw_pointer & 0x3FFF;
             ptr = offset;
@@ -487,6 +525,9 @@ std::tuple<std::vector<uint8_t>, size_t> dns_message::decode_domain(const std::v
         }
     }
     output.push_back(0);
+    if (!offset_reached) {
+        out_offset += 1;  // Add 1 for the terminating 0
+    }
     auto out = std::make_tuple(output, out_offset);
     return out;
 }
@@ -516,16 +557,18 @@ void dns_message::decode_dns_message(char * ptr, size_t size) {
     uint16_t header_nscount = ((uint16_t)raw_bytes.at(8) << 8) | raw_bytes.at(9);
     uint16_t header_arcount = ((uint16_t)raw_bytes.at(10) << 8) | raw_bytes.at(11);
     header = dns_header(header_id, header_flags, header_qdcount, header_ancount, header_nscount, header_arcount);
-    int index = 12;
+    size_t index = 12;
     ///////////////////
-    for (int i = header_qdcount; i != 0; i--) {
+    for (uint16_t i = header_qdcount; i != 0; i--) {
         auto [qname, offset] = decode_domain(raw_bytes, index);
         index += offset;
-        uint16_t qtype = ((uint16_t)raw_bytes.at(index + 1) << 8) | raw_bytes.at(index + 1);
+        uint16_t qtype = ((uint16_t)raw_bytes.at(index) << 8) | raw_bytes.at(index + 1);
         index += 2;
-        uint16_t qclass = ((uint16_t)raw_bytes.at(index + 1) << 8) | raw_bytes.at(index + 1);
-        index += 3;
+        uint16_t qclass = ((uint16_t)raw_bytes.at(index) << 8) | raw_bytes.at(index + 1);
+        index += 2;
         dns_question question(qname, qtype, qclass);
         questions.push_back(question);
     }
+    
+    decode_answers(raw_bytes, index, header_ancount);
 }
