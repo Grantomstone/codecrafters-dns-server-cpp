@@ -526,7 +526,7 @@ std::tuple<std::vector<uint8_t>, size_t> dns_message::decode_domain(const std::v
     }
     output.push_back(0);
     if (!offset_reached) {
-        out_offset += 1;  // Add 1 for the terminating 0
+        out_offset += 1;
     }
     auto out = std::make_tuple(output, out_offset);
     return out;
